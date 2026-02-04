@@ -1,0 +1,107 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"os"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+)
+
+type Metric struct {
+	Timestamp time.Time `json:"timestamp"`
+	HostID    string    `json:"host_id"`
+	CPUUsage  float64   `json:"cpu_usage"`
+}
+
+func GenerateMetric(numberOfHosts int) (metric Metric) {
+	host := fmt.Sprintf("pc-%d", rand.IntN(numberOfHosts))
+
+	metric = Metric{
+		Timestamp: time.Now(),
+		HostID:    host,
+		CPUUsage:  rand.Float64(),
+	}
+
+	return
+}
+
+type Options struct {
+	Messages    int
+	NumHosts    int
+	Topic       string
+	SeedBrokers string
+}
+
+func Produce(opts Options) error {
+	fmt.Printf("[Producer] Running with parameters:\n\tNumber of messages:%d\n\tNumber of hosts: %d\n\tTopic: %s\n\tBrokers: %s\n", opts.Messages, opts.NumHosts, opts.Topic, opts.SeedBrokers)
+	fmt.Println("[Procuder] Starting Kafka connection...")
+
+	client, err := kgo.NewClient(
+		kgo.SeedBrokers(opts.SeedBrokers),
+	)
+
+	if err != nil {
+		return fmt.Errorf("[Producer] Failed to initialize Kafka client: %v", err)
+	}
+
+	defer client.Close()
+
+	fmt.Println("[Procuder] Done.")
+
+	ctx := context.Background()
+
+	for range opts.Messages {
+		metric := GenerateMetric(opts.NumHosts)
+		payload, err := json.Marshal(metric)
+		if err != nil {
+			return fmt.Errorf("[Producer] failed to marshal metric: %v", err)
+		}
+
+		record := &kgo.Record{
+			Topic: opts.Topic,
+			Key:   []byte(metric.HostID),
+			Value: payload,
+		}
+
+		if err := client.ProduceSync(ctx, record).FirstErr(); err != nil {
+			return fmt.Errorf("[Producer] failed to produce message: %v", err)
+		}
+	}
+
+	return nil
+}
+
+func run() error {
+	opts := Options{}
+	flags := flag.NewFlagSet("metrics-producer", flag.ContinueOnError)
+	flags.IntVar(&opts.NumHosts, "hosts", 12, "Number of hosts that generate metrics")
+	flags.IntVar(&opts.Messages, "m", 50, "Number of generated metrics messages")
+	flags.StringVar(&opts.Topic, "topic", "system-metrics", "Kafka metrics topic")
+	flags.StringVar(&opts.SeedBrokers, "brokers", "localhost:9092", "Kafka brokers list")
+	if err := flags.Parse(os.Args[1:]); err != nil {
+		return err
+	}
+
+	if opts.NumHosts < 0 {
+		return fmt.Errorf("[Producer] Number of hosts cannot be negative: %d", opts.NumHosts)
+	}
+
+	if opts.Messages < 0 {
+		return fmt.Errorf("[Producer] Number of hosts cannot be negative: %d", opts.NumHosts)
+	}
+
+	return Produce(opts)
+}
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
+}
