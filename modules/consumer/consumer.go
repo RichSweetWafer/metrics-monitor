@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"log"
 	"log/slog"
@@ -99,12 +98,12 @@ func run() error {
 		SeedBrokers: os.Getenv("CONSUMER_BROKERS"),
 		GroupID:     os.Getenv("CONSUMER_GROUP"),
 	}
-	flags := flag.NewFlagSet("metrics-consumer", flag.ContinueOnError)
-	flags.StringVar(&opts.Topic, "topic", "system-metrics", "Kafka metrics topic")
-	flags.StringVar(&opts.SeedBrokers, "brokers", "localhost:9092", "Kafka brokers list")
-	if err := flags.Parse(os.Args[1:]); err != nil {
-		return err
-	}
+	// flags := flag.NewFlagSet("metrics-consumer", flag.ContinueOnError)
+	// flags.StringVar(&opts.Topic, "topic", "system-metrics", "Kafka metrics topic")
+	// flags.StringVar(&opts.SeedBrokers, "brokers", "localhost:9092", "Kafka brokers list")
+	// if err := flags.Parse(os.Args[1:]); err != nil {
+	// 	return err
+	// }
 
 	// Handle interrupt
 	ctx, cancel := context.WithCancel(context.Background())

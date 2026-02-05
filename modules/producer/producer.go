@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
@@ -60,7 +59,6 @@ func Produce(ctx context.Context, opts Options) error {
 
 outer:
 	for {
-		time.Sleep(opts.Interval * time.Second)
 		for range opts.Messages {
 			if ctx.Err() != nil {
 				break outer
@@ -81,6 +79,8 @@ outer:
 				return fmt.Errorf("[Producer] failed to produce message: %v", err)
 			}
 		}
+		fmt.Println("[Procuder] Produced a batch of messages, now sleep")
+		time.Sleep(opts.Interval)
 	}
 
 	return nil
@@ -90,7 +90,7 @@ func run() error {
 	numHosts, _ := strconv.Atoi(os.Getenv("PRODUCER_HOSTS"))
 	numMessages, _ := strconv.Atoi(os.Getenv("PRODUCER_MESSAGES"))
 	// TODO: watch for negative
-	interval, _ := strconv.Atoi(os.Getenv("PRODUCER_INTERVAL_S"))
+	interval, _ := strconv.Atoi(os.Getenv("PRODUCER_INTERVAL"))
 	opts := Options{
 		Messages:    numMessages,
 		NumHosts:    numHosts,
@@ -98,15 +98,15 @@ func run() error {
 		SeedBrokers: os.Getenv("PRODUCER_BROKERS"),
 		Interval:    time.Second * time.Duration(interval),
 	}
-	flags := flag.NewFlagSet("metrics-producer", flag.ContinueOnError)
-	flags.IntVar(&opts.NumHosts, "hosts", 12, "Number of hosts that generate metrics")
-	flags.IntVar(&opts.Messages, "m", 50, "Number of generated metrics messages")
-	flags.DurationVar(&opts.Interval, "i", 3*time.Second, "Time interval between generations (3s, 5m)")
-	flags.StringVar(&opts.Topic, "topic", "system-metrics", "Kafka metrics topic")
-	flags.StringVar(&opts.SeedBrokers, "brokers", "localhost:9092", "Kafka brokers list")
-	if err := flags.Parse(os.Args[1:]); err != nil {
-		return err
-	}
+	// flags := flag.NewFlagSet("metrics-producer", flag.ContinueOnError)
+	// flags.IntVar(&opts.NumHosts, "hosts", 12, "Number of hosts that generate metrics")
+	// flags.IntVar(&opts.Messages, "m", 50, "Number of generated metrics messages")
+	// flags.DurationVar(&opts.Interval, "i", 3*time.Second, "Time interval between generations (3s, 5m)")
+	// flags.StringVar(&opts.Topic, "topic", "system-metrics", "Kafka metrics topic")
+	// flags.StringVar(&opts.SeedBrokers, "brokers", "localhost:9092", "Kafka brokers list")
+	// if err := flags.Parse(os.Args[1:]); err != nil {
+	// 	return err
+	// }
 
 	if opts.NumHosts < 0 {
 		return fmt.Errorf("[Producer] Number of hosts cannot be negative: %d", opts.NumHosts)
