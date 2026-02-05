@@ -94,7 +94,11 @@ func Consume(ctx context.Context, opts Options) error {
 func run() error {
 
 	// Handle arguments
-	opts := Options{}
+	opts := Options{
+		Topic:       os.Getenv("CONSUMER_TOPIC"),
+		SeedBrokers: os.Getenv("CONSUMER_BROKERS"),
+		GroupID:     os.Getenv("CONSUMER_GROUP"),
+	}
 	flags := flag.NewFlagSet("metrics-consumer", flag.ContinueOnError)
 	flags.StringVar(&opts.Topic, "topic", "system-metrics", "Kafka metrics topic")
 	flags.StringVar(&opts.SeedBrokers, "brokers", "localhost:9092", "Kafka brokers list")

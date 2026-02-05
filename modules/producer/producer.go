@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -78,7 +79,14 @@ func Produce(opts Options) error {
 }
 
 func run() error {
-	opts := Options{}
+	numHosts, _ := strconv.Atoi(os.Getenv("PRODUCER_HOSTS"))
+	numMessages, _ := strconv.Atoi(os.Getenv("PRODUCER_MESSAGES"))
+	opts := Options{
+		Messages:    numMessages,
+		NumHosts:    numHosts,
+		Topic:       os.Getenv("PRODUCER_TOPIC"),
+		SeedBrokers: os.Getenv("PRODUCER_BROKERS"),
+	}
 	flags := flag.NewFlagSet("metrics-producer", flag.ContinueOnError)
 	flags.IntVar(&opts.NumHosts, "hosts", 12, "Number of hosts that generate metrics")
 	flags.IntVar(&opts.Messages, "m", 50, "Number of generated metrics messages")
