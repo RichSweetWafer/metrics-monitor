@@ -1,0 +1,152 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kafka
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-service
+  namespace: kafka
+spec:
+  ports:
+  - name: broker
+    port: 9092
+    targetPort: 9092
+  selector:
+    app: kafka-broker
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-broker
+  namespace: kafka
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka-broker
+  template:
+    metadata:
+      labels:
+        app: kafka-broker
+    spec:
+      containers:
+      - name: kafka
+        image: apache/kafka:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 9092
+        env:
+        - name: KAFKA_NODE_ID
+          value: "1"
+        - name: KAFKA_PROCESS_ROLES
+          value: "broker,controller"
+        - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+          value: "1@localhost:9093"
+        - name: KAFKA_LISTENERS
+          value: "PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093"
+        - name: KAFKA_ADVERTISED_LISTENERS
+          value: "PLAINTEXT://kafka-service:9092"
+        - name: KAFKA_CONTROLLER_LISTENER_NAMES
+          value: "CONTROLLER"
+        - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+          value: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+        - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+          value: "1"
+        - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+          value: "true"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: create-kafka-topic
+  namespace: kafka
+spec:
+  # Automatically deletes the completed job metadata from your cluster context after 60 seconds
+  ttlSecondsAfterFinished: 60
+  template:
+    spec:
+      containers:
+      - name: topic-creator
+        image: apache/kafka:latest
+        command:
+        - /opt/kafka/bin/kafka-topics.sh
+        - --create
+        - --bootstrap-server
+        - kafka-service:9092
+        - --replication-factor
+        - "1"
+        - --partitions
+        - "3"
+        - --topic
+        - hosts-metrics
+        - --if-not-exists
+      restartPolicy: OnFailure
+  backoffLimit: 5
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: producer
+  namespace: kafka
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: producer
+  template:
+    metadata:
+      labels:
+        app: producer
+    spec:
+      # Should wait until kafka has booted up
+      initContainers:
+      - name: wait-for-kafka
+        image: alpine:3.21
+        command: ["sh", "-c", "until nc -z kafka-service 9092; do echo waiting for kafka; sleep 2; done;"]
+      containers:
+      - name: producer
+        image: myapp/producer:latest
+        imagePullPolicy: Never
+        env:
+        - name: PRODUCER_BROKERS
+          value: "kafka-service:9092"
+        - name: PRODUCER_TOPIC
+          value: "hosts-metrics"
+        - name: PRODUCER_HOSTS
+          value: "10"
+        - name: PRODUCER_MESSAGES
+          value: "10"
+        - name: PRODUCER_INTERVAL
+          value: "3"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: consumer
+  namespace: kafka
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: consumer
+  template:
+    metadata:
+      labels:
+        app: consumer
+    spec:
+      # Should wait until kafka has booted up
+      initContainers:
+      - name: wait-for-kafka
+        image: alpine:3.21
+        command: ["sh", "-c", "until nc -z kafka-service 9092; do echo waiting for kafka; sleep 2; done;"]
+      containers:
+      - name: consumer
+        image: myapp/consumer:latest
+        imagePullPolicy: Never      
+        env:
+        - name: CONSUMER_BROKERS
+          value: "kafka-service:9092"
+        - name: CONSUMER_TOPIC
+          value: "hosts-metrics"
